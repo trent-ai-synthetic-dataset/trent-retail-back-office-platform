@@ -1,0 +1,35 @@
+# Traefik dynamic configuration: shared middlewares and the internal certificate.
+
+http:
+  middlewares:
+    secure-headers:
+      headers:
+        stsSeconds: 31536000
+        stsIncludeSubdomains: true
+        frameDeny: true
+        contentTypeNosniff: true
+        referrerPolicy: strict-origin-when-cross-origin
+        browserXssFilter: true
+
+    # *.retail.internal is reachable only from the office LANs and the VPN.
+    internal-only:
+      ipAllowList:
+        sourceRange:
+          - 10.20.0.0/16
+          - 10.30.0.0/16
+          - 192.168.100.0/24
+
+    rate-limit:
+      rateLimit:
+        average: 100
+        burst: 200
+
+tls:
+  options:
+    default:
+      minVersion: VersionTLS12
+      sniStrict: true
+  certificates:
+    # Issued by the Trent Retail internal CA; renewed by the platform team.
+    - certFile: /certs/retail-internal.crt
+      keyFile: /certs/retail-internal.key

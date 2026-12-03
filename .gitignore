@@ -1,0 +1,23 @@
+# secrets and local state
+.env
+*.env.local
+traefik/acme.json
+backups/*
+!backups/.gitkeep
+state/
+
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# editors
+.idea/
+.vscode/
+*.swp
+.DS_Store

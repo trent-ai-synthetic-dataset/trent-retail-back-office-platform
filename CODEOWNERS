@@ -1,0 +1,4 @@
+# Platform team owns the whole repo.
+*                                   @trent-ai-synthetic-dataset/platform
+/services/payroll-journal/          @trent-ai-synthetic-dataset/platform
+/keycloak/                          @trent-ai-synthetic-dataset/platform

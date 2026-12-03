@@ -1,0 +1,42 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  payroll-journal:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/payroll-journal
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: python -m pytest
+      - name: docker build
+        run: docker build -t trentretail/payroll-journal:ci .
+
+  compose-and-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: compose config (prod and dev)
+        run: |
+          cp .env.example .env
+          docker compose -f docker-compose.yml config -q
+          docker compose -f docker-compose.yml -f docker-compose.dev.yml config -q
+      - name: realm export parses
+        run: python3 -c "import json; json.load(open('keycloak/realm-trent-retail.json'))"
+      - name: shellcheck ops scripts
+        run: shellcheck ops/*.sh

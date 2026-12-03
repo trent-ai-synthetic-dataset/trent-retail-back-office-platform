@@ -1,0 +1,41 @@
+# Laptop override: no Traefik, no TLS, no oauth2-proxy; services on localhost ports.
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+#
+#   Keycloak   http://localhost:8081   (admin console at /admin)
+#   HRMS       http://localhost:8082
+#   Akaunting  http://localhost:8083
+#   payroll-journal health  http://localhost:8084/healthz
+
+services:
+  traefik:
+    profiles: [prod]
+
+  books-auth:
+    profiles: [prod]
+
+  keycloak:
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_HOSTNAME: http://localhost:8081
+      KC_PROXY_HEADERS: ""
+    ports:
+      - "8081:8080"
+      - "9000:9000"
+
+  hrms-frontend:
+    ports:
+      - "8082:8080"
+
+  books:
+    environment:
+      APP_URL: http://localhost:8083
+    ports:
+      - "8083:80"
+
+  payroll-journal:
+    build:
+      context: ./services/payroll-journal
+    environment:
+      LOG_LEVEL: DEBUG
+    ports:
+      - "8084:8080"

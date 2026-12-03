@@ -1,0 +1,373 @@
+# Back office: people (Frappe HRMS), books (Akaunting), staff access (Keycloak).
+# Prod shape: one VM per site, everything behind Traefik, nothing on host ports
+# except 80/443. docker-compose.dev.yml overrides this for a laptop.
+
+name: back-office
+
+x-hrms-common: &hrms-common
+  image: ${HRMS_IMAGE:-trentretail/frappe-hrms}:${HRMS_IMAGE_TAG:-v15.99.1-hrms15}
+  restart: unless-stopped
+  networks: [hrms]
+  volumes:
+    - hrms-sites:/home/frappe/frappe-bench/sites
+    - hrms-logs:/home/frappe/frappe-bench/logs
+  logging: &json-logs
+    driver: json-file
+    options:
+      max-size: "20m"
+      max-file: "5"
+
+services:
+  # --- edge -----------------------------------------------------------------
+  traefik:
+    image: traefik:v3.7.20
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./traefik/dynamic:/etc/traefik/dynamic:ro
+      - traefik-acme:/letsencrypt
+      - /etc/trentretail/certs:/certs:ro
+    networks: [edge]
+    logging: *json-logs
+
+  # --- staff SSO: Keycloak ---------------------------------------------------
+  keycloak-db:
+    image: postgres:16.16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+    volumes:
+      - keycloak-db:/var/lib/postgresql/data
+    networks: [sso]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    logging: *json-logs
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    restart: unless-stopped
+    command: ["start", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      KC_HOSTNAME: https://sso.trentretail.example
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      KC_METRICS_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      # Substituted into the realm export on import.
+      OFBIZ_CLIENT_SECRET: ${OFBIZ_CLIENT_SECRET}
+      DIRECTUS_CLIENT_SECRET: ${DIRECTUS_CLIENT_SECRET}
+      HRMS_CLIENT_SECRET: ${HRMS_CLIENT_SECRET}
+      AKAUNTING_CLIENT_SECRET: ${AKAUNTING_CLIENT_SECRET}
+      SUITECRM_CLIENT_SECRET: ${SUITECRM_CLIENT_SECRET}
+      N8N_CLIENT_SECRET: ${N8N_CLIENT_SECRET}
+      GRAFANA_CLIENT_SECRET: ${GRAFANA_CLIENT_SECRET}
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    networks: [edge, sso]
+    healthcheck:
+      # The image ships no curl; the management port answers on 9000.
+      test:
+        - CMD-SHELL
+        - >
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -q '"status": "UP"' <&3
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 90s
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.sso.rule: Host(`sso.trentretail.example`)
+      traefik.http.routers.sso.entrypoints: websecure
+      traefik.http.routers.sso.tls.certresolver: letsencrypt
+      traefik.http.routers.sso.middlewares: secure-headers@file
+      traefik.http.services.sso.loadbalancer.server.port: "8080"
+    logging: *json-logs
+
+  # --- people: Frappe HRMS ---------------------------------------------------
+  hrms-db:
+    image: mariadb:10.11.20
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --skip-character-set-client-handshake
+      - --skip-innodb-read-only-compressed
+    environment:
+      MYSQL_ROOT_PASSWORD: ${HRMS_DB_ROOT_PASSWORD}
+    volumes:
+      - hrms-db:/var/lib/mysql
+    networks: [hrms]
+    healthcheck:
+      test: ["CMD-SHELL", "mariadb-admin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *json-logs
+
+  hrms-redis-cache:
+    image: redis:7.4.12-alpine
+    restart: unless-stopped
+    networks: [hrms]
+    logging: *json-logs
+
+  hrms-redis-queue:
+    image: redis:7.4.12-alpine
+    restart: unless-stopped
+    volumes:
+      - hrms-redis-queue:/data
+    networks: [hrms]
+    logging: *json-logs
+
+  hrms-configurator:
+    <<: *hrms-common
+    restart: "no"
+    entrypoint: ["bash", "-c"]
+    command:
+      - >
+        ls -1 apps > sites/apps.txt;
+        bench set-config -g db_host hrms-db;
+        bench set-config -gp db_port 3306;
+        bench set-config -g redis_cache redis://hrms-redis-cache:6379;
+        bench set-config -g redis_queue redis://hrms-redis-queue:6379;
+        bench set-config -g redis_socketio redis://hrms-redis-queue:6379;
+        bench set-config -gp socketio_port 9000;
+    depends_on:
+      hrms-db:
+        condition: service_healthy
+
+  hrms-create-site:
+    <<: *hrms-common
+    restart: "no"
+    entrypoint: ["bash", "-c"]
+    command:
+      - >
+        if [ -d "sites/${HRMS_SITE_NAME}" ]; then echo "site exists"; exit 0; fi;
+        wait-for-it -t 120 hrms-db:3306;
+        wait-for-it -t 120 hrms-redis-cache:6379;
+        wait-for-it -t 120 hrms-redis-queue:6379;
+        bench new-site
+        --mariadb-user-host-login-scope='%'
+        --admin-password="${HRMS_ADMIN_PASSWORD}"
+        --db-root-username=root
+        --db-root-password="${HRMS_DB_ROOT_PASSWORD}"
+        --install-app erpnext
+        --install-app hrms
+        --set-default "${HRMS_SITE_NAME}";
+    depends_on:
+      hrms-configurator:
+        condition: service_completed_successfully
+
+  hrms-backend:
+    <<: *hrms-common
+    depends_on:
+      hrms-create-site:
+        condition: service_completed_successfully
+
+  hrms-websocket:
+    <<: *hrms-common
+    command: ["node", "/home/frappe/frappe-bench/apps/frappe/socketio.js"]
+    depends_on:
+      hrms-create-site:
+        condition: service_completed_successfully
+
+  hrms-queue-short:
+    <<: *hrms-common
+    command: ["bench", "worker", "--queue", "short,default"]
+    depends_on:
+      hrms-create-site:
+        condition: service_completed_successfully
+
+  hrms-queue-long:
+    <<: *hrms-common
+    command: ["bench", "worker", "--queue", "long,default,short"]
+    depends_on:
+      hrms-create-site:
+        condition: service_completed_successfully
+
+  hrms-scheduler:
+    <<: *hrms-common
+    command: ["bench", "schedule"]
+    depends_on:
+      hrms-create-site:
+        condition: service_completed_successfully
+
+  hrms-frontend:
+    <<: *hrms-common
+    command: ["nginx-entrypoint.sh"]
+    environment:
+      BACKEND: hrms-backend:8000
+      SOCKETIO: hrms-websocket:9000
+      FRAPPE_SITE_NAME_HEADER: ${HRMS_SITE_NAME}
+      UPSTREAM_REAL_IP_ADDRESS: 127.0.0.1
+      UPSTREAM_REAL_IP_HEADER: X-Forwarded-For
+      UPSTREAM_REAL_IP_RECURSIVE: "off"
+      PROXY_READ_TIMEOUT: "120"
+      CLIENT_MAX_BODY_SIZE: 50m
+    networks: [edge, hrms]
+    depends_on:
+      hrms-backend:
+        condition: service_started
+      hrms-websocket:
+        condition: service_started
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.people.rule: Host(`people.retail.internal`)
+      traefik.http.routers.people.entrypoints: websecure
+      traefik.http.routers.people.tls: "true"
+      traefik.http.routers.people.middlewares: internal-only@file,secure-headers@file
+      traefik.http.services.people.loadbalancer.server.port: "8080"
+
+  # --- books: Akaunting ------------------------------------------------------
+  books-db:
+    image: mariadb:11.4.14
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: akaunting
+      MYSQL_USER: akaunting
+      MYSQL_PASSWORD: ${BOOKS_DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${BOOKS_DB_ROOT_PASSWORD}
+    volumes:
+      - books-db:/var/lib/mysql
+    networks: [books]
+    healthcheck:
+      test: ["CMD-SHELL", "mariadb-admin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *json-logs
+
+  books:
+    image: docker.io/akaunting/akaunting:3.3.2
+    restart: unless-stopped
+    environment:
+      AKAUNTING_SETUP: ${BOOKS_SETUP:-false}
+      APP_URL: https://books.retail.internal
+      LOCALE: en-GB
+      DB_HOST: books-db
+      DB_PORT: "3306"
+      DB_NAME: akaunting
+      DB_USERNAME: akaunting
+      DB_PASSWORD: ${BOOKS_DB_PASSWORD}
+      DB_PREFIX: asd_
+      COMPANY_NAME: Trent Retail Ltd
+      COMPANY_EMAIL: finance@trentretail.example
+      ADMIN_EMAIL: ${BOOKS_ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${BOOKS_ADMIN_PASSWORD}
+    volumes:
+      - books-data:/var/www/html/storage
+      - books-modules:/var/www/html/modules
+    depends_on:
+      books-db:
+        condition: service_healthy
+    networks: [books]
+    logging: *json-logs
+
+  # Akaunting has no OIDC login of its own, so staff reach it through
+  # oauth2-proxy, which requires the finance or platform-admin group.
+  books-auth:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
+    restart: unless-stopped
+    command:
+      - --provider=keycloak-oidc
+      - --client-id=akaunting
+      - --oidc-issuer-url=https://sso.trentretail.example/realms/trent-retail
+      - --redirect-url=https://books.retail.internal/oauth2/callback
+      - --email-domain=trentretail.example
+      - --allowed-group=/finance
+      - --allowed-group=/platform-admin
+      - --upstream=http://books:80
+      - --http-address=0.0.0.0:4180
+      - --reverse-proxy=true
+      - --cookie-secure=true
+      - --cookie-name=_books_session
+      - --skip-provider-button=true
+      - --code-challenge-method=S256
+    environment:
+      OAUTH2_PROXY_CLIENT_SECRET: ${AKAUNTING_CLIENT_SECRET}
+      OAUTH2_PROXY_COOKIE_SECRET: ${BOOKS_OAUTH2_COOKIE_SECRET}
+    depends_on:
+      books:
+        condition: service_started
+    networks: [edge, books]
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.books.rule: Host(`books.retail.internal`)
+      traefik.http.routers.books.entrypoints: websecure
+      traefik.http.routers.books.tls: "true"
+      traefik.http.routers.books.middlewares: internal-only@file,secure-headers@file
+      traefik.http.services.books.loadbalancer.server.port: "4180"
+    logging: *json-logs
+
+  # --- glue: payroll -> books ------------------------------------------------
+  payroll-journal:
+    build: ./services/payroll-journal
+    image: trentretail/payroll-journal:${PAYROLL_JOURNAL_TAG:-1.0.0}
+    restart: unless-stopped
+    command: ["loop"]
+    environment:
+      FRAPPE_URL: http://hrms-frontend:8080
+      FRAPPE_API_KEY: ${FRAPPE_API_KEY}
+      FRAPPE_API_SECRET: ${FRAPPE_API_SECRET}
+      AKAUNTING_URL: http://books:80
+      AKAUNTING_USER: ${AKAUNTING_USER}
+      AKAUNTING_PASSWORD: ${AKAUNTING_PASSWORD}
+      AKAUNTING_COMPANY_ID: ${AKAUNTING_COMPANY_ID}
+      AKAUNTING_PAYROLL_ACCOUNT_ID: ${AKAUNTING_PAYROLL_ACCOUNT_ID}
+      COST_CENTRE_MAP: /app/cost_centres.json
+      STATE_FILE: /var/lib/payroll-journal/posted.json
+      LOOKBACK_DAYS: ${PAYROLL_LOOKBACK_DAYS:-45}
+      POLL_INTERVAL_SECONDS: ${PAYROLL_POLL_INTERVAL_SECONDS:-900}
+      HEALTH_PORT: "8080"
+    volumes:
+      - payroll-state:/var/lib/payroll-journal
+    depends_on:
+      hrms-frontend:
+        condition: service_started
+      books:
+        condition: service_started
+    networks: [hrms, books]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3).status == 200 else 1)"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging: *json-logs
+
+networks:
+  edge:
+  sso:
+  hrms:
+  books:
+
+volumes:
+  traefik-acme:
+  keycloak-db:
+  hrms-db:
+  hrms-sites:
+  hrms-logs:
+  hrms-redis-queue:
+  books-db:
+  books-data:
+  books-modules:
+  payroll-state:

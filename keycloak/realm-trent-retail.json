@@ -1,0 +1,524 @@
+{
+  "id": "trent-retail",
+  "realm": "trent-retail",
+  "displayName": "Trent Retail staff sign-in",
+  "displayNameHtml": "<b>Trent Retail</b> staff sign-in",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "registrationEmailAsUsername": false,
+  "rememberMe": true,
+  "verifyEmail": true,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "maxTemporaryLockouts": 0,
+  "bruteForceStrategy": "MULTIPLE",
+  "maxFailureWaitSeconds": 900,
+  "minimumQuickLoginWaitSeconds": 60,
+  "waitIncrementSeconds": 60,
+  "quickLoginCheckMilliSeconds": 1000,
+  "maxDeltaTimeSeconds": 43200,
+  "failureFactor": 8,
+  "passwordPolicy": "length(12) and upperCase(1) and lowerCase(1) and digits(1) and notUsername(undefined) and notEmail(undefined) and passwordHistory(5) and forceExpiredPasswordChange(365)",
+  "otpPolicyType": "totp",
+  "otpPolicyAlgorithm": "HmacSHA1",
+  "otpPolicyInitialCounter": 0,
+  "otpPolicyDigits": 6,
+  "otpPolicyLookAheadWindow": 1,
+  "otpPolicyPeriod": 30,
+  "accessTokenLifespan": 300,
+  "accessTokenLifespanForImplicitFlow": 900,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "offlineSessionIdleTimeout": 2592000,
+  "accessCodeLifespan": 60,
+  "accessCodeLifespanUserAction": 300,
+  "accessCodeLifespanLogin": 1800,
+  "actionTokenGeneratedByAdminLifespan": 43200,
+  "actionTokenGeneratedByUserLifespan": 300,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "defaultSignatureAlgorithm": "RS256",
+  "internationalizationEnabled": true,
+  "supportedLocales": ["en"],
+  "defaultLocale": "en",
+  "loginTheme": "keycloak.v2",
+  "accountTheme": "keycloak.v3",
+  "adminTheme": "keycloak.v2",
+  "emailTheme": "keycloak",
+  "eventsEnabled": true,
+  "eventsExpiration": 2592000,
+  "enabledEventTypes": [
+    "LOGIN",
+    "LOGIN_ERROR",
+    "LOGOUT",
+    "UPDATE_PASSWORD",
+    "UPDATE_TOTP",
+    "REMOVE_TOTP",
+    "RESET_PASSWORD",
+    "CLIENT_LOGIN",
+    "CLIENT_LOGIN_ERROR"
+  ],
+  "adminEventsEnabled": true,
+  "adminEventsDetailsEnabled": true,
+  "browserSecurityHeaders": {
+    "contentSecurityPolicyReportOnly": "",
+    "xContentTypeOptions": "nosniff",
+    "referrerPolicy": "no-referrer",
+    "xRobotsTag": "none",
+    "xFrameOptions": "SAMEORIGIN",
+    "contentSecurityPolicy": "frame-src 'self'; frame-ancestors 'self'; object-src 'none';",
+    "xXSSProtection": "1; mode=block",
+    "strictTransportSecurity": "max-age=31536000; includeSubDomains"
+  },
+  "smtpServer": {
+    "host": "smtp.trentretail.example",
+    "port": "587",
+    "from": "no-reply@trentretail.example",
+    "fromDisplayName": "Trent Retail sign-in",
+    "starttls": "true",
+    "auth": "false"
+  },
+  "roles": {
+    "realm": [
+      {
+        "name": "platform-admin",
+        "description": "Platform team: full admin across every back-office system."
+      },
+      {
+        "name": "store-manager",
+        "description": "Manages one store: rotas, store stock, store-level reports."
+      },
+      {
+        "name": "depot-ops",
+        "description": "Depot operations at Leeds, Bristol or Glasgow."
+      },
+      {
+        "name": "finance",
+        "description": "Finance team: the books, payroll journals, supplier payments."
+      },
+      {
+        "name": "hr",
+        "description": "HR: people records, payroll runs, leave."
+      },
+      {
+        "name": "marketing",
+        "description": "Marketing: campaigns and the customer CRM."
+      },
+      {
+        "name": "till",
+        "description": "Service role held by till service accounts, not people."
+      }
+    ]
+  },
+  "groups": [
+    {
+      "name": "platform-admin",
+      "path": "/platform-admin",
+      "realmRoles": ["platform-admin"]
+    },
+    {
+      "name": "store-manager",
+      "path": "/store-manager",
+      "realmRoles": ["store-manager"]
+    },
+    {
+      "name": "depot-ops",
+      "path": "/depot-ops",
+      "realmRoles": ["depot-ops"],
+      "subGroups": [
+        { "name": "leeds", "path": "/depot-ops/leeds" },
+        { "name": "bristol", "path": "/depot-ops/bristol" },
+        { "name": "glasgow", "path": "/depot-ops/glasgow" }
+      ]
+    },
+    {
+      "name": "finance",
+      "path": "/finance",
+      "realmRoles": ["finance"]
+    },
+    {
+      "name": "hr",
+      "path": "/hr",
+      "realmRoles": ["hr"]
+    },
+    {
+      "name": "marketing",
+      "path": "/marketing",
+      "realmRoles": ["marketing"]
+    },
+    {
+      "name": "till",
+      "path": "/till",
+      "realmRoles": ["till"]
+    }
+  ],
+  "defaultRole": {
+    "name": "default-roles-trent-retail",
+    "description": "${role_default-roles}",
+    "composite": true,
+    "clientRole": false
+  },
+  "requiredCredentials": ["password"],
+  "clientScopes": [
+    {
+      "name": "groups",
+      "description": "Realm group membership as a `groups` claim.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "consentRequired": false,
+          "config": {
+            "full.path": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "introspection.token.claim": "true",
+            "claim.name": "groups"
+          }
+        }
+      ]
+    },
+    {
+      "name": "staff-attributes",
+      "description": "Employee number and home site, used by HRMS and OFBiz.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "employee_number",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "employee_number",
+            "claim.name": "employee_number",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "home_site",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "home_site",
+            "claim.name": "home_site",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "defaultDefaultClientScopes": [
+    "profile",
+    "email",
+    "roles",
+    "web-origins",
+    "acr",
+    "basic",
+    "groups"
+  ],
+  "defaultOptionalClientScopes": [
+    "offline_access",
+    "address",
+    "phone",
+    "microprofile-jwt",
+    "organization",
+    "staff-attributes"
+  ],
+  "clients": [
+    {
+      "clientId": "ofbiz",
+      "name": "OFBiz (ERP: stock, orders, suppliers)",
+      "rootUrl": "https://ofbiz.retail.internal",
+      "baseUrl": "/",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${OFBIZ_CLIENT_SECRET}",
+      "redirectUris": ["https://ofbiz.retail.internal/*"],
+      "webOrigins": ["https://ofbiz.retail.internal"],
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "attributes": {
+        "post.logout.redirect.uris": "https://ofbiz.retail.internal/*",
+        "pkce.code.challenge.method": "S256",
+        "backchannel.logout.session.required": "true"
+      },
+      "defaultClientScopes": ["profile", "email", "roles", "web-origins", "basic", "groups", "staff-attributes"],
+      "optionalClientScopes": ["offline_access"],
+      "protocolMappers": [
+        {
+          "name": "audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "ofbiz",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "directus",
+      "name": "Directus (product content, store data)",
+      "rootUrl": "https://directus.retail.internal",
+      "baseUrl": "/admin",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${DIRECTUS_CLIENT_SECRET}",
+      "redirectUris": ["https://directus.retail.internal/auth/login/keycloak/callback"],
+      "webOrigins": ["https://directus.retail.internal"],
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "attributes": {
+        "post.logout.redirect.uris": "https://directus.retail.internal/admin/login",
+        "pkce.code.challenge.method": "S256"
+      },
+      "defaultClientScopes": ["profile", "email", "roles", "web-origins", "basic", "groups"],
+      "optionalClientScopes": ["offline_access"],
+      "protocolMappers": [
+        {
+          "name": "audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "directus",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "hrms",
+      "name": "Frappe HRMS (people, payroll, rotas, leave)",
+      "rootUrl": "https://people.retail.internal",
+      "baseUrl": "/app",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${HRMS_CLIENT_SECRET}",
+      "redirectUris": [
+        "https://people.retail.internal/api/method/frappe.integrations.oauth2_logins.custom/keycloak"
+      ],
+      "webOrigins": ["https://people.retail.internal"],
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "attributes": {
+        "post.logout.redirect.uris": "https://people.retail.internal/login",
+        "pkce.code.challenge.method": "S256"
+      },
+      "defaultClientScopes": ["profile", "email", "roles", "web-origins", "basic", "groups", "staff-attributes"],
+      "optionalClientScopes": ["offline_access"],
+      "protocolMappers": [
+        {
+          "name": "audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "hrms",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "akaunting",
+      "name": "Akaunting (the books), via oauth2-proxy",
+      "rootUrl": "https://books.retail.internal",
+      "baseUrl": "/",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${AKAUNTING_CLIENT_SECRET}",
+      "redirectUris": ["https://books.retail.internal/oauth2/callback"],
+      "webOrigins": ["https://books.retail.internal"],
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "attributes": {
+        "post.logout.redirect.uris": "https://books.retail.internal/oauth2/sign_out",
+        "pkce.code.challenge.method": "S256"
+      },
+      "defaultClientScopes": ["profile", "email", "roles", "web-origins", "basic", "groups"],
+      "optionalClientScopes": ["offline_access"],
+      "protocolMappers": [
+        {
+          "name": "audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "akaunting",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "suitecrm",
+      "name": "SuiteCRM (customer and loyalty)",
+      "rootUrl": "https://crm.retail.internal",
+      "baseUrl": "/",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SUITECRM_CLIENT_SECRET}",
+      "redirectUris": ["https://crm.retail.internal/*"],
+      "webOrigins": ["https://crm.retail.internal"],
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "attributes": {
+        "post.logout.redirect.uris": "https://crm.retail.internal/*",
+        "pkce.code.challenge.method": "S256"
+      },
+      "defaultClientScopes": ["profile", "email", "roles", "web-origins", "basic", "groups"],
+      "optionalClientScopes": ["offline_access"],
+      "protocolMappers": [
+        {
+          "name": "audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "suitecrm",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "n8n",
+      "name": "n8n (workflow automation)",
+      "rootUrl": "https://n8n.retail.internal",
+      "baseUrl": "/",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${N8N_CLIENT_SECRET}",
+      "redirectUris": ["https://n8n.retail.internal/rest/sso/oidc/callback"],
+      "webOrigins": ["https://n8n.retail.internal"],
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "attributes": {
+        "post.logout.redirect.uris": "https://n8n.retail.internal/signin",
+        "pkce.code.challenge.method": "S256"
+      },
+      "defaultClientScopes": ["profile", "email", "roles", "web-origins", "basic", "groups"],
+      "optionalClientScopes": ["offline_access"],
+      "protocolMappers": [
+        {
+          "name": "audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "n8n",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "grafana",
+      "name": "Grafana (dashboards)",
+      "rootUrl": "https://grafana.retail.internal",
+      "baseUrl": "/",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${GRAFANA_CLIENT_SECRET}",
+      "redirectUris": ["https://grafana.retail.internal/login/generic_oauth"],
+      "webOrigins": ["https://grafana.retail.internal"],
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "attributes": {
+        "post.logout.redirect.uris": "https://grafana.retail.internal/login",
+        "pkce.code.challenge.method": "S256"
+      },
+      "defaultClientScopes": ["profile", "email", "roles", "web-origins", "basic", "groups"],
+      "optionalClientScopes": ["offline_access"],
+      "protocolMappers": [
+        {
+          "name": "audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "grafana",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "attributes": {
+    "frontendUrl": "https://sso.trentretail.example",
+    "cibaBackchannelTokenDeliveryMode": "poll",
+    "cibaExpiresIn": "120",
+    "cibaInterval": "5",
+    "cibaAuthRequestedUserHint": "login_hint",
+    "parRequestUriLifespan": "60"
+  },
+  "keycloakVersion": "26.8.2",
+  "userManagedAccessAllowed": false
+}
