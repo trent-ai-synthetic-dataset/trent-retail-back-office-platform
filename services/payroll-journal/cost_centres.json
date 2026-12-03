@@ -1,0 +1,11 @@
+{
+  "_comment": "HRMS Branch name -> Akaunting expense category id (Settings > Categories). Every branch that appears on a Salary Slip must be here or the run stops before posting anything.",
+  "Head Office - Leeds": 12,
+  "Leeds Depot": 13,
+  "Bristol Depot": 14,
+  "Glasgow Depot": 15,
+  "Stores - North": 16,
+  "Stores - Midlands": 17,
+  "Stores - South West": 18,
+  "Stores - Scotland": 19
+}
